@@ -45,7 +45,7 @@ export async function getJadwalHariIni(hari: string): Promise<JadwalRow[]> {
      FROM jadwal j
      JOIN dokter d ON d.kd_dokter = j.kd_dokter
      JOIN poliklinik p ON p.kd_poli = j.kd_poli
-     WHERE j.hari_kerja = ?
+     WHERE j.hari_kerja = ? AND d.status = '1'
      ORDER BY j.jam_mulai, d.nm_dokter`,
     [hari],
   );
