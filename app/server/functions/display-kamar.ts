@@ -1,5 +1,6 @@
 import type { RowDataPacket } from "mysql2/promise";
 import { getSimrsPool } from "../simrs";
+import { getExcludedKd, withoutExcluded } from "./dokter-exclude";
 
 /** `tutup`: session closed in the "PERUBAHAN JADWAL DPJP" sheet (see jadwal-sheet.ts). */
 export type JadwalSesi = { mulai: string; selesai: string; tutup?: boolean };
@@ -39,8 +40,9 @@ export function mergeJadwal(slots: JadwalSlot[]): JadwalRow[] {
   return [...rows.values()];
 }
 
+/** Today's schedule without inactive doctors and doctors hidden by admin (Pengaturan → Sembunyikan dokter). */
 export async function getJadwalHariIni(hari: string): Promise<JadwalRow[]> {
-  const [rows] = await getSimrsPool().query<RowDataPacket[]>(
+  const [[rows], excluded] = await Promise.all([getSimrsPool().query<RowDataPacket[]>(
     `SELECT j.kd_dokter, d.nm_dokter, p.nm_poli, p.kd_poli, j.jam_mulai, j.jam_selesai
      FROM jadwal j
      JOIN dokter d ON d.kd_dokter = j.kd_dokter
@@ -48,15 +50,15 @@ export async function getJadwalHariIni(hari: string): Promise<JadwalRow[]> {
      WHERE j.hari_kerja = ? AND d.status = '1'
      ORDER BY j.jam_mulai, d.nm_dokter`,
     [hari],
-  );
-  return mergeJadwal(rows.map((r) => ({
+  ), getExcludedKd()]);
+  return withoutExcluded(mergeJadwal(rows.map((r) => ({
     kdDokter: String(r.kd_dokter),
     dokter: String(r.nm_dokter),
     poli: String(r.nm_poli),
     kdPoli: String(r.kd_poli),
     mulai: String(r.jam_mulai).slice(0, 5),
     selesai: String(r.jam_selesai).slice(0, 5),
-  })));
+  }))), excluded);
 }
 
 export async function getKamarPerKelas(): Promise<KamarRow[]> {

@@ -14,9 +14,16 @@ test("tab names and Periode guard (gviz falls back to first tab)", () => {
 test("parse jam & tanggal", () => {
   expect(parseJam("09.00-14.00")).toEqual(["09:00", "14:00"]);
   expect(parseJam("9:00 - 12:30")).toEqual(["09:00", "12:30"]);
-  expect(parseTanggal("Kamis 12/11/2026 ")).toBe("2026-11-12");
-  expect(parseTanggal("Kamis, 01-10-2026")).toBe("2026-10-01");
-  expect(parseTanggal("Senin, Rabu, Jumat")).toBeNull();
+  const hari = (d: string) => ({ mulai: d, selesai: d });
+  expect(parseTanggal("Kamis 12/11/2026 ")).toEqual([hari("2026-11-12")]);
+  expect(parseTanggal("Kamis, 01-10-2026")).toEqual([hari("2026-10-01")]);
+  expect(parseTanggal("Jumat 11/ 12/ 2026")).toEqual([hari("2026-12-11")]);
+  expect(parseTanggal("Senin, 07 Dan 14/ 12/2026")).toEqual([hari("2026-12-07"), hari("2026-12-14")]);
+  expect(parseTanggal("29/03/2025 dan 05/04/2025")).toEqual([hari("2025-03-29"), hari("2025-04-05")]);
+  expect(parseTanggal("7-9/12/2026")).toEqual([{ mulai: "2026-12-07", selesai: "2026-12-09" }]);
+  expect(parseTanggal("28/03/2025 - 07/04/2025")).toEqual([{ mulai: "2025-03-28", selesai: "2025-04-07" }]);
+  expect(parseTanggal("28/03/2025 s/d 07/04/2025")).toEqual([{ mulai: "2025-03-28", selesai: "2025-04-07" }]);
+  expect(parseTanggal("Senin, Rabu, Jumat")).toEqual([]);
 });
 
 test("parseTutupRows: only TUTUP + ACC for today", () => {
@@ -32,6 +39,14 @@ test("parseTutupRows: only TUTUP + ACC for today", () => {
     { dokter: "dr.Amelia dian utami Sp.THT", mulai: "15:00", selesai: "17:00", jenis: "cuti", alasan: "CUTI" },
     { dokter: "dr Adriyanto W A Ibrahim,Sp.M", mulai: "09:00", selesai: "14:00", jenis: "tutup", alasan: "Ibadah Umrah" },
   ]);
+});
+
+test("parseTutupRows: POLI column, izin/sakit/tidak hadir, swapped columns", () => {
+  const row = (perubahan: string, alasan: string, status = "ACC") => ["15:00-17:00", "dr. A", "THT", "Rabu 23/12/2026", perubahan, alasan, "Saida", status, ""];
+  const parse = (...r: string[][]) => parseTutupRows([["JAM PRAKTEK", "NAMA DOKTER", "POLI", "TANGGAL PERUBAHAN", "JADWAL PERUBAHAN", "ALASAN PERUBAHAN ", "PJ JADWAL ", "STATUS", "CATATAN"], ...r], "2026-12-23").map((t) => t.alasan);
+  expect(parse(row("TUTUP", "Sakit"), row("Izin", ""), row("SAKIT", ""), row("Tidak hadir", "Acara"), row("Ada kegiatan", "TUTUP"))).toEqual(["Sakit", "Izin", "SAKIT", "Acara", "Ada kegiatan"]);
+  expect(parse(row("Buka Hafis", "Habis Tutup"), row("09:00-11:00", "Sakit"), row("TUTUP", "Sakit", "STATUS"))).toEqual([]);
+  expect(() => parseTutupRows([["x"]], "2026-12-23")).toThrow("SHEET_HEADER_NOT_FOUND");
 });
 
 const SIMRS = [

@@ -131,6 +131,13 @@ export const dokterLibur = mysqlTable("dokter_libur", {
   createdAt: datetime("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+// Doctors hidden from the schedule displays (migration 0022), see app/server/functions/dokter-exclude.ts.
+export const dokterExclude = mysqlTable("dokter_exclude", {
+  kdDokter: varchar("kd_dokter", { length: 20 }).primaryKey(),
+  nama: varchar("nama", { length: 100 }).notNull(),
+  createdAt: datetime("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
 export const bpjsWorkflows = mysqlTable(
   "bpjs_kiosk_workflows",
   {

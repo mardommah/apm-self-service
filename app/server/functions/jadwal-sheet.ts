@@ -2,7 +2,7 @@ import type { JadwalRow } from "./display-kamar";
 
 /**
  * Doctor closures from the Google Sheet "PERUBAHAN JADWAL DPJP" (one tab per month, filled by staff).
- * Only rows with JADWAL PERUBAHAN = TUTUP and STATUS = ACC for today are used.
+ * Only rows that close practice (TUTUP/LIBUR/CUTI/IZIN/SAKIT/TIDAK HADIR) with STATUS = ACC for today are used.
  * The sheet must be shared "anyone with the link can view"; read through the gviz CSV endpoint.
  */
 
@@ -62,20 +62,63 @@ export function parseJam(text: string): [string, string] | null {
   return [hm(m[1], m[2]), hm(m[3], m[4])];
 }
 
-/** "Selasa 10/11/2026", "Kamis, 01-10-2026" → "2026-11-10"; recurring text like "Senin, Rabu, Jumat" → null. */
-export function parseTanggal(text: string): string | null {
-  const m = text.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
-  return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : null;
+type Rentang = { mulai: string; selesai: string };
+
+/**
+ * Dates in free text, as inclusive ranges: "Jumat 11/ 12/ 2026", "Kamis, 01-10-2026", "07 Dan 14/ 12/2026" (two days),
+ * "7-9/12/2026" and "28/03/2025 - 07/04/2025" (ranges). Recurring text like "Senin, Rabu, Jumat" → [].
+ */
+export function parseTanggal(text: string): Rentang[] {
+  const s = text.toLowerCase().replace(/\s*([/-])\s*/g, "$1").replace(/s\/d|sampai|s\.d\.?/g, "-").replace(/\s*-\s*/g, "-");
+  const re = /(?<![\d/])((?:\d{1,2}(?:-|(?:\s|,|&|dan)+))*)(\d{1,2})[\s,]*([/-])(\d{1,2})\3(\d{4})/g;
+  const out: Rentang[] = [];
+  let end = -1;
+  for (const m of s.matchAll(re)) {
+    const iso = (d: string) => `${m[5]}-${m[4].padStart(2, "0")}-${d.padStart(2, "0")}`;
+    const last = out.at(-1);
+    const sambung = last && s.slice(end, m.index) === "-";
+    let dash = false;
+    for (const t of `${m[1]}${m[2]}`.match(/\d+|-/g) ?? []) {
+      if (t === "-") { dash = true; continue; }
+      const prev = out.at(-1);
+      if (dash && prev) prev.selesai = iso(t);
+      else out.push({ mulai: iso(t), selesai: iso(t) });
+      dash = false;
+    }
+    if (sambung) {
+      // "28/03/2025 - 07/04/2025": the first day after the dash ends the previous range.
+      const [next] = out.splice(out.indexOf(last) + 1, 1);
+      last.selesai = next.selesai;
+    }
+    end = m.index + m[0].length;
+  }
+  return out;
 }
 
-/** Rows: JAM PRAKTEK, NAMA DOKTER, TANGGAL PERUBAHAN, JADWAL PERUBAHAN, ALASAN, PJ, STATUS. */
+const TUTUP_RE = /\b(tutup|libur|cuti|i[zj]in|sakit|(tidak|tdk|tak)\s+(hadir|masuk|prakt[ei]k|ada))\b/i;
+
+/** Closed when JADWAL PERUBAHAN says so; staff sometimes swap it with ALASAN, so an ALASAN of exactly "TUTUP" counts too. */
+export function isTutup(perubahan: string, alasan: string) {
+  if (/\b(buka|masuk di)\b/i.test(perubahan) || parseJam(perubahan)) return false;
+  return TUTUP_RE.test(perubahan) || /^\s*tutup\s*$/i.test(alasan);
+}
+
+const KOLOM = { jam: /^jam praktek/i, dokter: /^nama dokter/i, tanggal: /^tanggal/i, perubahan: /^jadwal perubahan/i, alasan: /^alasan/i, status: /^status/i };
+
+/** Columns are found by header name: staff add columns (POLI since the DES 2026 tab). Throws when a header is missing. */
 export function parseTutupRows(rows: string[][], today: string): SheetTutup[] {
+  const h = rows.findIndex((r) => r.some((c) => KOLOM.dokter.test(c.trim())));
+  const kolom = (re: RegExp) => (rows[h] ?? []).findIndex((c) => re.test(c.trim()));
+  const col = { jam: kolom(KOLOM.jam), dokter: kolom(KOLOM.dokter), tanggal: kolom(KOLOM.tanggal), perubahan: kolom(KOLOM.perubahan), alasan: kolom(KOLOM.alasan), status: kolom(KOLOM.status) };
+  if (Object.values(col).includes(-1)) throw new Error("SHEET_HEADER_NOT_FOUND");
   const out: SheetTutup[] = [];
-  for (const [jamText = "", dokter = "", tanggal = "", perubahan = "", alasan = "", , status = ""] of rows) {
-    if (perubahan.trim().toUpperCase() !== "TUTUP" || status.trim().toUpperCase() !== "ACC") continue;
-    if (parseTanggal(tanggal) !== today || !dokter.trim()) continue;
-    const jam = parseJam(jamText) ?? ["00:00", "23:59"];
-    out.push({ dokter: dokter.trim(), mulai: jam[0], selesai: jam[1], jenis: /cuti/i.test(alasan) ? "cuti" : "tutup", alasan: alasan.trim() });
+  for (const row of rows.slice(h + 1)) {
+    const get = (i: number) => (row[i] ?? "").trim();
+    const [dokter, perubahan, alasan] = [get(col.dokter), get(col.perubahan), get(col.alasan)];
+    if (!dokter || get(col.status).toUpperCase() !== "ACC" || !isTutup(perubahan, alasan)) continue;
+    if (!parseTanggal(get(col.tanggal)).some((t) => t.mulai <= today && today <= t.selesai)) continue;
+    const jam = parseJam(get(col.jam)) ?? ["00:00", "23:59"];
+    out.push({ dokter, mulai: jam[0], selesai: jam[1], jenis: /cuti/i.test(`${perubahan} ${alasan}`) ? "cuti" : "tutup", alasan: /^tutup$/i.test(alasan) ? perubahan : alasan || perubahan });
   }
   return out;
 }
@@ -140,7 +183,7 @@ async function fetchTab(id: string, tab: string) {
 
 let cache: { key: string; at: number; rows: SheetTutup[]; error?: string } | null = null;
 
-/** Today's TUTUP+ACC rows, cached 5 minutes (all TVs share it); on fetch error the last good result for today is reused. */
+/** Today's closed + ACC rows, cached 5 minutes (all TVs share it); on fetch error the last good result for today is reused. */
 export async function getSheetTutupHariIni(today: string): Promise<{ rows: SheetTutup[]; error?: string }> {
   const id = sheetId();
   if (!id) return { rows: [] };

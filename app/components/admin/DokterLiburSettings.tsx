@@ -68,7 +68,7 @@ export function DokterLiburSettings({ token }: { token: string }) {
       <div>
         <p className="font-medium text-gray-800">Dokter tutup / cuti</p>
         <p className="text-sm text-gray-500">
-          Dokter yang ditandai tampil <b>TUTUP</b> atau <b>CUTI</b> di jadwal <code>/display-kamar</code> selama rentang tanggal.
+          Dokter yang ditandai tampil <b>TUTUP</b> di jadwal <code>/display-kamar</code> selama rentang tanggal.
           Jadwal di SIMRS tidak diubah.
         </p>
         {loadError && <p className="text-sm text-red-600">Data dokter gagal dimuat (SIMRS / database).</p>}
@@ -112,7 +112,7 @@ export function DokterLiburSettings({ token }: { token: string }) {
 
       {sheet?.enabled && (
         <div className="space-y-1 rounded-md border bg-gray-50 p-3 text-sm">
-          <p className="font-medium text-gray-700">Dari spreadsheet "Perubahan Jadwal DPJP" hari ini (TUTUP + ACC)</p>
+          <p className="font-medium text-gray-700">Dari spreadsheet "Perubahan Jadwal DPJP" hari ini (berhalangan + ACC)</p>
           {sheet.error && <p className="text-red-600">Spreadsheet gagal dibaca ({sheet.error}). Cek tab bulan ini & akses link.</p>}
           {!sheet.error && sheet.matches.length === 0 && <p className="text-gray-500">Tidak ada dokter tutup hari ini.</p>}
           {sheet.matches.map((m, i) => (

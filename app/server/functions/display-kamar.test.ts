@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { withoutExcluded } from "./dokter-exclude";
 import { hariKerja, kelasLabel, mergeJadwal, sortKamar } from "./display-kamar";
 import { tanggalWita, validateLibur } from "./dokter-libur";
 
@@ -36,4 +37,10 @@ test("validateLibur", () => {
   expect(() => validateLibur({ ...ok, tanggalSelesai: "2026-11-09" })).toThrow("TANGGAL_INVALID");
   expect(() => validateLibur({ ...ok, kdDokter: "" })).toThrow("DOKTER_INVALID");
   expect(tanggalWita(new Date("2026-11-09T17:00:00Z"))).toBe("2026-11-10");
+});
+
+test("withoutExcluded hides only the chosen doctors", () => {
+  const rows = [{ kdDokter: "D033" }, { kdDokter: "D008" }];
+  expect(withoutExcluded(rows, new Set(["D033"]))).toEqual([{ kdDokter: "D008" }]);
+  expect(withoutExcluded(rows, new Set())).toEqual(rows);
 });

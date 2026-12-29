@@ -12,7 +12,7 @@ test("jadwalStatus with two sessions", () => {
 
 test("jadwalStatus: admin libur mark overrides session time", () => {
   const row = { kdDokter: "D1", dokter: "dr A", poli: "Umum", kdPoli: "U", sesi: [{ mulai: "08:00", selesai: "12:00" }] };
-  expect(jadwalStatus({ ...row, libur: "cuti" }, "09:00")).toBe("cuti");
+  expect(jadwalStatus({ ...row, libur: "cuti" }, "09:00")).toBe("tutup");
   expect(jadwalStatus({ ...row, libur: "tutup" }, "07:00")).toBe("tutup");
 });
 
